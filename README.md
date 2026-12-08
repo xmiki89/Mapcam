@@ -5,7 +5,7 @@ App web per vedere le live cam di tutto il mondo su una mappa zoomabile, con vid
 ## Cosa fa
 
 - Mappa del mondo a tutto schermo, zoom e trascinamento, anche in vista Satellite
-- 78 live cam reali di SkylineWebCams con marker e cluster
+- 140 live cam reali di SkylineWebCams con marker e cluster
 - Tocchi una cam e parte subito il **video live HD dentro l'app**, con schermo intero
 - Cerca per città o luogo, filtri per categoria: Città, Monumenti, Spiagge, Montagna, Natura, Vulcani
 - Pulsante "la mia posizione", cam a sorpresa, elenco scorrevole sotto la mappa, preferiti
