@@ -93,6 +93,15 @@ function num(v, min, max, fallback) {
   return n;
 }
 
+// Longitudine avvolta in [-180, 180]: la mappa (worldCopyJump) puo' inviare
+// valori come 190 o 550; limitarsi a tagliarli a 180 rendeva il riquadro
+// invalido e l'app non mostrava nessun aereo.
+function wrapLon(v) {
+  var n = Number(v);
+  if (!isFinite(n)) return null;
+  return ((n + 540) % 360) - 180;
+}
+
 function pick(ac) {
   var flight = (ac.flight || "").replace(/\s+$/g, "");
   return {
@@ -117,9 +126,10 @@ module.exports = async function (req, res) {
     if (q.lamin != null && q.lamax != null && q.lomin != null && q.lomax != null) {
       var lamin = num(q.lamin, -90, 90, null);
       var lamax = num(q.lamax, -90, 90, null);
-      var lomin = num(q.lomin, -180, 180, null);
-      var lomax = num(q.lomax, -180, 180, null);
-      if (lamin == null || lamax == null || lomin == null || lomax == null || lamax <= lamin || lomax <= lomin) {
+      var lomin = wrapLon(q.lomin);
+      var lomax = wrapLon(q.lomax);
+      if (lomax != null && lomin != null && lomax <= lomin) { lomin = -180; lomax = 180; }
+      if (lamin == null || lamax == null || lomin == null || lomax == null || lamax <= lamin) {
         res.status(400).json({ error: "Riquadro non valido." });
         return;
       }
@@ -161,7 +171,7 @@ module.exports = async function (req, res) {
     }
 
     var lat = num(q.lat, -90, 90, null);
-    var lon = num(q.lon, -180, 180, null);
+    var lon = wrapLon(q.lon);
     var dist = Math.round(num(q.dist, 10, 250, 100));
 
     if (lat === null || lon === null) {

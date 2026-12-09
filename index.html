@@ -826,12 +826,20 @@ function fetchFlights(){
   var c=map.getCenter();
   /* Vista larga (mondo/continente): chiedi i voli di TUTTA la zona visibile,
      cosi' non serve inquadrare una citta'. Vista ravvicinata: raggio dal centro. */
+  var wrapLon=function(v){return ((v+540)%360)-180};
   var url;
   if(map.getZoom()<7){
     var b=map.getBounds();
-    url="/api/flights?lamin="+b.getSouth().toFixed(2)+"&lamax="+b.getNorth().toFixed(2)+"&lomin="+b.getWest().toFixed(2)+"&lomax="+b.getEast().toFixed(2);
+    /* worldCopyJump puo' dare longitudini fuori da ±180 (es. 190..550):
+       riportale dentro, altrimenti il server rifiuta il riquadro e
+       non si vede nessun aereo. */
+    var span=b.getEast()-b.getWest();
+    var west,east;
+    if(span>=360){west=-180;east=180}
+    else{west=wrapLon(b.getWest());east=wrapLon(b.getEast());if(east<=west){west=-180;east=180}}
+    url="/api/flights?lamin="+b.getSouth().toFixed(2)+"&lamax="+b.getNorth().toFixed(2)+"&lomin="+west.toFixed(2)+"&lomax="+east.toFixed(2);
   }else{
-    url="/api/flights?lat="+c.lat.toFixed(2)+"&lon="+c.lng.toFixed(2)+"&dist="+flightsRadiusNm();
+    url="/api/flights?lat="+c.lat.toFixed(2)+"&lon="+wrapLon(c.lng).toFixed(2)+"&dist="+flightsRadiusNm();
   }
   fetch(url)
     .then(function(r){if(!r.ok)throw new Error("http "+r.status);return r.json()})
