@@ -28,7 +28,7 @@ Il pulsante **✈️ Voli live** mostra gli aerei ADS-B sopra la zona inquadrata
 
 ### Limite gratuito di adsb.lol
 
-Il piano gratuito di adsb.lol permette **500 richieste al giorno per IP**. Su Vercel l'IP di uscita è condiviso con altri progetti, quindi il budget può esaurirsi anche prima: quando succede, l'endpoint risponde 429 e l'app mostra "Voli live non disponibili al momento, riprovo tra poco", poi riprova con intervalli sempre più lunghi. I voli tornano da soli il giorno dopo; le webcam non sono toccate.
+Il piano gratuito di adsb.lol permette **500 richieste al giorno per IP**. Su Vercel l'IP di uscita è condiviso con altri progetti, quindi il budget può esaurirsi anche prima: quando succede, la funzione passa in automatico alla riserva gratuita OpenSky Network, così i voli restano visibili. Solo se falliscono entrambe le fonti l'app mostra "Voli live non disponibili al momento, riprovo tra poco", poi riprova con intervalli sempre più lunghi. Le webcam non sono toccate.
 
 ### Note sui costi Vercel
 
