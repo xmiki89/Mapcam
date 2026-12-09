@@ -68,6 +68,7 @@
   .plane-popup{font-family:inherit;font-size:13.5px;line-height:1.5;color:#0f172a}
   .plane-popup b{font-size:14.5px}
   .plane-popup .near{color:#0ea5e9;font-weight:800;cursor:pointer;text-decoration:underline}
+  .plane-popup .view3d{color:#0ea5e9;font-weight:800;cursor:pointer;text-decoration:underline}
   .marker-cluster{background:rgba(0,212,166,.25);border-radius:50%}
   .marker-cluster div{background:#00b894;color:#03251d;font-weight:800;font-family:'Manrope',sans-serif;border-radius:50%}
   /* Bottom panel: list */
@@ -791,7 +792,7 @@ function planePopup(ac){
   el.innerHTML="<b>✈️ "+title+"</b>"+(sub?"<br>"+sub:"")+
     "<br>Quota: "+alt+"<br>Velocità: "+spd+
     (ac.track!=null?"<br>Rotta: "+Math.round(ac.track)+"°":"")+
-    '<br><span class="near">📷 Cam vicine a questo volo</span>';
+    '<br><span class="near">📷 Cam vicine a questo volo</span>'+
     '<br><span class="view3d">🛩️ Vista 3D dal volo</span>';
   el.querySelector(".near").addEventListener("click",function(){
     var near=nearestCams(ac.lat,ac.lon,3);
@@ -801,10 +802,11 @@ function planePopup(ac){
     toast("Cam più vicine al volo: "+names);
     openSheet(near[0],true);
   });
-  el.querySelector(".view3d").addEventListener("click",function(){
+  var v3=el.querySelector(".view3d");
+  if(v3){v3.addEventListener("click",function(){
     map.closePopup();
     openFlight3D(ac);
-  });
+  });}
   return el;
 }
 function drawFlights(list){
@@ -814,7 +816,7 @@ function drawFlights(list){
     if(ac.lat==null||ac.lon==null)return;
     var rot=(ac.track!=null?ac.track:0)-45;
     var m=L.marker([ac.lat,ac.lon],{icon:L.divIcon({className:"",html:'<div class="plane-marker" style="transform:rotate('+rot+'deg)">✈️</div>',iconSize:[30,30],iconAnchor:[15,15]}),title:ac.flight||ac.reg||"Volo"});
-    m.bindPopup(planePopup(ac));
+    try{m.bindPopup(planePopup(ac))}catch(e){}
     flights.layer.addLayer(m);
   });
 }
