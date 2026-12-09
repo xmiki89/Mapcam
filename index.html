@@ -845,11 +845,16 @@ function fetchFlights(){
     .then(function(r){if(!r.ok)throw new Error("http "+r.status);return r.json()})
     .then(function(data){
       flights.delay=20000;flights.toastShown=false;flights.lastFetch=Date.now();
+      var n=(data.ac||[]).length;
       drawFlights(data.ac||[]);
+      /* Contatore visibile sul pulsante: quanti aerei sono stati caricati. */
+      $("flightsToggle").textContent="✈️ "+n;
+      if(n===0)toast("Nessun volo in questa zona in questo momento");
       scheduleFlights();
     })
-    .catch(function(){
-      if(!flights.toastShown){flights.toastShown=true;toast("Voli live non disponibili al momento, riprovo tra poco")}
+    .catch(function(err){
+      $("flightsToggle").textContent="✈️ !";
+      if(!flights.toastShown){flights.toastShown=true;toast("Voli live non disponibili ("+(err&&err.message?err.message:"errore")+"), riprovo tra poco")}
       flights.delay=Math.min(flights.delay*2,300000); /* backoff fino a 5 minuti */
       scheduleFlights();
     });
@@ -870,6 +875,7 @@ function setFlights(on){
     toast("✈️ Cerco i voli live su tutta la mappa…");
     fetchFlights();
   }else{
+    b.textContent="✈️";
     if(flights.layer)flights.layer.clearLayers();
   }
 }
