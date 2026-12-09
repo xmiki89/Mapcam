@@ -847,9 +847,10 @@ function fetchFlights(){
       flights.delay=20000;flights.toastShown=false;flights.lastFetch=Date.now();
       var n=(data.ac||[]).length;
       drawFlights(data.ac||[]);
-      /* Contatore visibile sul pulsante: quanti aerei sono stati caricati. */
+      /* Contatore sul pulsante e avviso con il numero solo al primo caricamento. */
       $("flightsToggle").textContent="✈️ "+n;
-      if(n===0)toast("Nessun volo in questa zona in questo momento");
+      $("flightsToggle").title="Voli live: "+n+" aerei";
+      if(flights.showCount){flights.showCount=false;toast(n>0?("✈️ "+n+" voli live sulla mappa"):("Nessun volo in questa zona in questo momento"))}
       scheduleFlights();
     })
     .catch(function(err){
@@ -871,7 +872,7 @@ function setFlights(on){
   b.title=on?"Nascondi i voli live":"Mostra i voli live";
   clearTimeout(flights.timer);
   if(on){
-    flights.delay=20000;flights.toastShown=false;
+    flights.delay=20000;flights.toastShown=false;flights.showCount=true;
     toast("✈️ Cerco i voli live su tutta la mappa…");
     fetchFlights();
   }else{

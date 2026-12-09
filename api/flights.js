@@ -60,22 +60,43 @@ async function fetchOpenSkyBbox(lamin, lamax, lomin, lomax) {
 }
 
 // Riserva quando OpenSky non risponde: adsb.lol accetta solo un punto con
-// raggio max 250 miglia, quindi copre il riquadro con una griglia di punti
-// (max 6: 3 colonne x 2 righe) e unisce i risultati, togliendo i duplicati.
+// raggio max 250 miglia. Una griglia uniforme cade spesso su oceani e
+// deserti (pochi aerei) mentre il cerchio sull'Europa ne restituisce
+// centinaia: gli aerei finivano tutti ammucchiati li'. Quindi i punti
+// sono gli snodi di traffico dentro il riquadro (max 8); se ce ne sono
+// meno di 3, si usa la griglia uniforme come ripiego.
+var HUBS = [
+  [51.5, -0.1], [40.7, -74.0], [41.9, -87.6], [34.0, -118.2],
+  [25.2, 55.3], [28.6, 77.2], [1.35, 103.8], [35.7, 139.7],
+  [-33.9, 151.2], [-23.5, -46.6], [-26.1, 28.0], [55.75, 37.6]
+];
 async function fetchAdsbTiles(lamin, lamax, lomin, lomax) {
   var latSpan = lamax - lamin, lonSpan = lomax - lomin;
-  var cols = lonSpan > 60 ? 3 : (lonSpan > 20 ? 2 : 1);
-  var rows = latSpan > 40 ? 2 : 1;
-  var jobs = [];
-  for (var r = 0; r < rows; r++) {
-    for (var c = 0; c < cols; c++) {
-      var la = lamin + latSpan * (r + 0.5) / rows;
-      var lo = lomin + lonSpan * (c + 0.5) / cols;
-      jobs.push(fetch(UPSTREAM + "/" + la.toFixed(2) + "/" + lo.toFixed(2) + "/250", {
-        headers: { Accept: "application/json", "User-Agent": "LiveCamsMondo/1.0 (+https://mapcam-sepia.vercel.app)" }
-      }).then(function (res) { return res.ok ? res.json() : null; }).catch(function () { return null; }));
+  var pts = HUBS.filter(function (h) {
+    return h[0] >= lamin - 5 && h[0] <= lamax + 5 && h[1] >= lomin - 5 && h[1] <= lomax + 5;
+  });
+  if (pts.length > 8) {
+    var step = pts.length / 8, sampled = [];
+    for (var i = 0; i < 8; i++) sampled.push(pts[Math.floor(i * step)]);
+    pts = sampled;
+  }
+  if (pts.length < 3) {
+    var cols = lonSpan > 60 ? 3 : (lonSpan > 20 ? 2 : 1);
+    var rows = latSpan > 40 ? 2 : 1;
+    pts = [];
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        pts.push([lamin + latSpan * (r + 0.5) / rows, lomin + lonSpan * (c + 0.5) / cols]);
+      }
     }
   }
+  var jobs = [];
+  pts.forEach(function (pt) {
+    var la = pt[0], lo = pt[1];
+    jobs.push(fetch(UPSTREAM + "/" + la.toFixed(2) + "/" + lo.toFixed(2) + "/250", {
+      headers: { Accept: "application/json", "User-Agent": "LiveCamsMondo/1.0 (+https://mapcam-sepia.vercel.app)" }
+    }).then(function (res) { return res.ok ? res.json() : null; }).catch(function () { return null; }));
+  });
   var results = await Promise.all(jobs);
   var seen = {}, out = [];
   results.forEach(function (d) {
