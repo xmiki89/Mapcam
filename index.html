@@ -771,7 +771,10 @@ $("randomBtn").addEventListener("click",function(){
 
 /* ---------- Voli live (via /api/flights sullo stesso dominio) ---------- */
 var flights={on:false,layer:null,timer:null,delay:20000,lastFetch:0,toastShown:false};
-if(hasMap){flights.layer=L.layerGroup().addTo(map)}
+/* Come le webcam: a vista mondo gli aerei si raggruppano in bolle numerate
+   (es. 320 sull'Europa), e ingrandendo si separano nei singoli aerei.
+   Senza raggruppamento 800 aerei diventano un ammasso nero illeggibile. */
+if(hasMap){flights.layer=L.markerClusterGroup({maxClusterRadius:50,showCoverageOnHover:false}).addTo(map)}
 function flightsRadiusNm(){
   /* Raggio = distanza dal centro all'angolo della vista, in miglia nautiche (10..250) */
   var c=map.getCenter(),b=map.getBounds();
