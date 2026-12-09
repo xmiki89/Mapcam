@@ -20,9 +20,10 @@ Nel popup di un aereo c'è **🛩️ Vista 3D dal volo**: si apre un globo 3D a 
 
 ## Voli live: come funziona
 
-Il pulsante **✈️ Voli live** mostra gli aerei ADS-B sopra la zona inquadrata, aggiornati ogni 20 secondi (solo mentre è attivo e la pagina è visibile). I dati arrivano da [adsb.lol](https://adsb.lol) tramite una piccola funzione serverless in `api/flights.js`:
+Il pulsante **✈️ Voli live** mostra gli aerei ADS-B di **tutta la zona visibile sulla mappa** — anche il mondo intero, senza dover inquadrare una città — aggiornati ogni 20 secondi (solo mentre è attivo e la pagina è visibile). I dati arrivano da [adsb.lol](https://adsb.lol) e [OpenSky Network](https://opensky-network.org) tramite una piccola funzione serverless in `api/flights.js`:
 
 - `GET /api/flights?lat=41.90&lon=12.50&dist=100` — `lat`/`lon` sono il centro della mappa, `dist` il raggio in miglia nautiche (10–250). Risponde con `{now, count, ac:[{hex, flight, lat, lon, alt_ft, gs_kts, track, reg, type}]}`
+- `GET /api/flights?lamin=..&lamax=..&lomin=..&lomax=..` — vista larga: tutti i voli del riquadro visibile (fino a 800 disegnati, campionati se sono di più)
 - La funzione fa da proxy perché adsb.lol non invia header CORS e il browser non potrebbe chiamarlo direttamente; in più tiene una cache di 15 secondi per non sprecare richieste.
 - **Non servono variabili d'ambiente né chiavi.**
 

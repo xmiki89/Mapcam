@@ -29,6 +29,36 @@ function pickOpenSky(st) {
   };
 }
 
+async function fetchOpenSkyBbox(lamin, lamax, lomin, lomax) {
+  // Riquadro visibile sulla mappa (anche il mondo intero): OpenSky accetta
+  // direttamente il riquadro. Se gli aerei sono troppi, ne restituisce un
+  // campione uniforme (max 800) cosi' la mappa resta veloce.
+  var url = "https://opensky-network.org/api/states/all"
+    + "?lamin=" + lamin.toFixed(2)
+    + "&lamax=" + lamax.toFixed(2)
+    + "&lomin=" + lomin.toFixed(2)
+    + "&lomax=" + lomax.toFixed(2);
+  var r = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "LiveCamsMondo/1.0 (+https://mapcam-sepia.vercel.app)" } });
+  if (!r.ok) throw new Error("opensky http " + r.status);
+  var data = await r.json();
+  var states = Array.isArray(data.states) ? data.states : [];
+  var ac = states.map(pickOpenSky).filter(function (a) { return a.lat != null && a.lon != null; });
+  var total = ac.length;
+  var MAX = 800;
+  if (ac.length > MAX) {
+    var step = ac.length / MAX;
+    var sampled = [];
+    for (var i = 0; i < MAX; i++) sampled.push(ac[Math.floor(i * step)]);
+    ac = sampled;
+  }
+  return {
+    now: data.time || Math.floor(Date.now() / 1000),
+    count: total,
+    ac: ac,
+    source: "opensky"
+  };
+}
+
 async function fetchOpenSky(lat, lon, distNm) {
   // Raggio in miglia nautiche -> riquadro approssimato in gradi.
   var km = distNm * 1.852;
@@ -81,6 +111,55 @@ function pick(ac) {
 module.exports = async function (req, res) {
   try {
     var q = req.query || {};
+
+    // Modalita' riquadro: la mappa chiede i voli di TUTTA la zona visibile
+    // (anche il mondo intero), senza dover inquadrare una citta'.
+    if (q.lamin != null && q.lamax != null && q.lomin != null && q.lomax != null) {
+      var lamin = num(q.lamin, -90, 90, null);
+      var lamax = num(q.lamax, -90, 90, null);
+      var lomin = num(q.lomin, -180, 180, null);
+      var lomax = num(q.lomax, -180, 180, null);
+      if (lamin == null || lamax == null || lomin == null || lomax == null || lamax <= lamin || lomax <= lomin) {
+        res.status(400).json({ error: "Riquadro non valido." });
+        return;
+      }
+      var bkey = "bbox:" + lamin.toFixed(1) + "," + lamax.toFixed(1) + "," + lomin.toFixed(1) + "," + lomax.toFixed(1);
+      var bhit = cache[bkey];
+      if (bhit && Date.now() - bhit.at < CACHE_MS) {
+        res.setHeader("Cache-Control", "public, max-age=15");
+        res.status(200).json(bhit.body);
+        return;
+      }
+      try {
+        var bb = await fetchOpenSkyBbox(lamin, lamax, lomin, lomax);
+        cache[bkey] = { at: Date.now(), body: bb };
+        res.setHeader("Cache-Control", "public, max-age=15");
+        res.status(200).json(bb);
+      } catch (e) {
+        // Riserva: adsb.lol sul centro del riquadro, raggio max 250 miglia.
+        var clat = (lamin + lamax) / 2, clon = (lomin + lomax) / 2;
+        var r2 = await fetch(UPSTREAM + "/" + clat.toFixed(2) + "/" + clon.toFixed(2) + "/250", {
+          headers: { Accept: "application/json", "User-Agent": "LiveCamsMondo/1.0 (+https://mapcam-sepia.vercel.app)" }
+        });
+        if (r2.ok) {
+          var d2 = await r2.json();
+          var l2 = Array.isArray(d2.ac) ? d2.ac : [];
+          var body2 = {
+            now: d2.now || Math.floor(Date.now() / 1000),
+            count: l2.length,
+            ac: l2.filter(function (a) { return typeof a.lat === "number" && typeof a.lon === "number"; }).map(pick),
+            source: "adsb.lol"
+          };
+          cache[bkey] = { at: Date.now(), body: body2 };
+          res.setHeader("Cache-Control", "public, max-age=15");
+          res.status(200).json(body2);
+        } else {
+          res.status(502).json({ error: "Il servizio dei voli non risponde al momento." });
+        }
+      }
+      return;
+    }
+
     var lat = num(q.lat, -90, 90, null);
     var lon = num(q.lon, -180, 180, null);
     var dist = Math.round(num(q.dist, 10, 250, 100));

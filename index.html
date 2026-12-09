@@ -822,7 +822,16 @@ function fetchFlights(){
   if(!flights.on||!hasMap)return;
   if(document.visibilityState!=="visible"){scheduleFlights();return}
   var c=map.getCenter();
-  fetch("/api/flights?lat="+c.lat.toFixed(2)+"&lon="+c.lng.toFixed(2)+"&dist="+flightsRadiusNm())
+  /* Vista larga (mondo/continente): chiedi i voli di TUTTA la zona visibile,
+     cosi' non serve inquadrare una citta'. Vista ravvicinata: raggio dal centro. */
+  var url;
+  if(map.getZoom()<7){
+    var b=map.getBounds();
+    url="/api/flights?lamin="+b.getSouth().toFixed(2)+"&lamax="+b.getNorth().toFixed(2)+"&lomin="+b.getWest().toFixed(2)+"&lomax="+b.getEast().toFixed(2);
+  }else{
+    url="/api/flights?lat="+c.lat.toFixed(2)+"&lon="+c.lng.toFixed(2)+"&dist="+flightsRadiusNm();
+  }
+  fetch(url)
     .then(function(r){if(!r.ok)throw new Error("http "+r.status);return r.json()})
     .then(function(data){
       flights.delay=20000;flights.toastShown=false;flights.lastFetch=Date.now();
@@ -848,7 +857,7 @@ function setFlights(on){
   clearTimeout(flights.timer);
   if(on){
     flights.delay=20000;flights.toastShown=false;
-    toast("✈️ Cerco i voli live sopra questa zona…");
+    toast("✈️ Cerco i voli live su tutta la mappa…");
     fetchFlights();
   }else{
     if(flights.layer)flights.layer.clearLayers();
