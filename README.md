@@ -9,10 +9,27 @@ App web per vedere le live cam di tutto il mondo su una mappa zoomabile, con vid
 - Tocchi una cam e parte subito il **video live HD dentro l'app**, con schermo intero
 - Cerca per città o luogo, filtri per categoria: Città, Monumenti, Spiagge, Montagna, Natura, Vulcani
 - Pulsante "la mia posizione", cam a sorpresa, elenco scorrevole sotto la mappa, preferiti
+- Pulsante **✈️ Voli live** nella barra in alto: mostra gli aerei in volo sopra la zona inquadrata, con quota e velocità; toccando un aereo vedi le cam più vicine alla sua posizione
+
+## Voli live: come funziona
+
+Il pulsante **✈️ Voli live** mostra gli aerei ADS-B sopra la zona inquadrata, aggiornati ogni 20 secondi (solo mentre è attivo e la pagina è visibile). I dati arrivano da [adsb.lol](https://adsb.lol) tramite una piccola funzione serverless in `api/flights.js`:
+
+- `GET /api/flights?lat=41.90&lon=12.50&dist=100` — `lat`/`lon` sono il centro della mappa, `dist` il raggio in miglia nautiche (10–250). Risponde con `{now, count, ac:[{hex, flight, lat, lon, alt_ft, gs_kts, track, reg, type}]}`
+- La funzione fa da proxy perché adsb.lol non invia header CORS e il browser non potrebbe chiamarlo direttamente; in più tiene una cache di 15 secondi per non sprecare richieste.
+- **Non servono variabili d'ambiente né chiavi.**
+
+### Limite gratuito di adsb.lol
+
+Il piano gratuito di adsb.lol permette **500 richieste al giorno per IP**. Su Vercel l'IP di uscita è condiviso con altri progetti, quindi il budget può esaurirsi anche prima: quando succede, l'endpoint risponde 429 e l'app mostra "Voli live non disponibili al momento, riprovo tra poco", poi riprova con intervalli sempre più lunghi. I voli tornano da soli il giorno dopo; le webcam non sono toccate.
+
+### Note sui costi Vercel
+
+Ogni aggiornamento dei voli (ogni 20 secondi mentre il layer è attivo) è un'invocazione della funzione serverless: con uso normale resta ampiamente dentro il piano gratuito di Vercel, ma se molti utenti tengono i voli accesi a lungo il numero di invocazioni cresce.
 
 ## Metterla online su Vercel
 
-Il progetto è un solo file statico (`index.html`), quindi non serve nessuna variabile d'ambiente.
+Il progetto è una pagina statica (`index.html`) più una piccola funzione serverless (`api/flights.js`, rilevata automaticamente da Vercel): non serve nessuna variabile d'ambiente.
 
 ### Da GitHub (consigliato)
 

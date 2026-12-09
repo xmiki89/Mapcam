@@ -58,10 +58,16 @@
   .layertoggle button.on{background:var(--accent);color:#04241b}
   .countbadge{position:absolute;right:12px;bottom:14px;z-index:600;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:9px 13px;font-size:12.5px;font-weight:800;box-shadow:var(--shadow)}
   .countbadge b{color:var(--accent)}
+  .iconbtn.on{color:var(--accent);border-color:var(--accent)}
   /* Markers */
   .cam-marker{width:34px;height:34px;border-radius:50% 50% 50% 6px;transform:rotate(-45deg);background:linear-gradient(135deg,#00d4a6,#0ea5e9);border:2px solid #fff;box-shadow:0 6px 16px rgba(0,0,0,.45);display:grid;place-items:center}
   .cam-marker span{transform:rotate(45deg);font-size:14px;line-height:1}
   .cam-marker.fav{background:linear-gradient(135deg,#f59e0b,#ef4444)}
+  /* Aerei live: l'emoji ✈️ punta in alto a destra (~45°), quindi si ruota di rotta-45° */
+  .plane-marker{width:30px;height:30px;display:grid;place-items:center;font-size:22px;line-height:1;filter:drop-shadow(0 3px 6px rgba(0,0,0,.5));pointer-events:auto}
+  .plane-popup{font-family:inherit;font-size:13.5px;line-height:1.5;color:#0f172a}
+  .plane-popup b{font-size:14.5px}
+  .plane-popup .near{color:#0ea5e9;font-weight:800;cursor:pointer;text-decoration:underline}
   .marker-cluster{background:rgba(0,212,166,.25);border-radius:50%}
   .marker-cluster div{background:#00b894;color:#03251d;font-weight:800;font-family:'Manrope',sans-serif;border-radius:50%}
   /* Bottom panel: list */
@@ -137,6 +143,7 @@
         <div class="spacer"></div>
         <button class="iconbtn" id="favToggle" title="Mostra solo i preferiti" aria-label="Mostra solo i preferiti">★</button>
         <button class="iconbtn" id="randomBtn" title="Cam a sorpresa" aria-label="Webcam a sorpresa">🎲</button>
+        <button class="iconbtn" id="flightsToggle" title="Mostra i voli live" aria-label="Mostra i voli live" aria-pressed="false">✈️</button>
       </div>
       <div class="searchrow">
         <label class="search">🔍 <input id="q" type="search" placeholder="Cerca una città o un luogo… es. Venezia, Etna, New York" autocomplete="off" /></label>
@@ -706,6 +713,95 @@ $("randomBtn").addEventListener("click",function(){
   var c=CAMS[Math.floor(Math.random()*CAMS.length)];
   openSheet(c,true);toast("🎲 Ti porto a "+c.city+", "+c.country);
 });
+
+/* ---------- Voli live (via /api/flights sullo stesso dominio) ---------- */
+var flights={on:false,layer:null,timer:null,delay:20000,lastFetch:0,toastShown:false};
+if(hasMap){flights.layer=L.layerGroup().addTo(map)}
+function flightsRadiusNm(){
+  /* Raggio = distanza dal centro all'angolo della vista, in miglia nautiche (10..250) */
+  var c=map.getCenter(),b=map.getBounds();
+  var d=map.distance(c,b.getNorthEast())/1852;
+  return Math.max(10,Math.min(250,Math.round(d)));
+}
+function nearestCams(lat,lon,n){
+  return CAMS.map(function(c){return {cam:c,d:map.distance([lat,lon],[c.lat,c.lon])}})
+    .sort(function(a,b){return a.d-b.d}).slice(0,n).map(function(x){return x.cam});
+}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function planePopup(ac){
+  var el=document.createElement("div");el.className="plane-popup";
+  var alt=ac.alt_ft!=null?ac.alt_ft.toLocaleString("it-IT")+" ft ("+Math.round(ac.alt_ft*0.3048).toLocaleString("it-IT")+" m)":"—";
+  var spd=ac.gs_kts!=null?ac.gs_kts+" kt ("+Math.round(ac.gs_kts*1.852)+" km/h)":"—";
+  var title=esc(ac.flight||ac.reg||ac.hex||"Volo");
+  var sub=esc([ac.reg,ac.type].filter(Boolean).join(" · "));
+  el.innerHTML="<b>✈️ "+title+"</b>"+(sub?"<br>"+sub:"")+
+    "<br>Quota: "+alt+"<br>Velocità: "+spd+
+    (ac.track!=null?"<br>Rotta: "+Math.round(ac.track)+"°":"")+
+    '<br><span class="near">📷 Cam vicine a questo volo</span>';
+  el.querySelector(".near").addEventListener("click",function(){
+    var near=nearestCams(ac.lat,ac.lon,3);
+    if(!near.length)return;
+    map.closePopup();
+    var names=near.map(function(c){return c.city}).join(", ");
+    toast("Cam più vicine al volo: "+names);
+    openSheet(near[0],true);
+  });
+  return el;
+}
+function drawFlights(list){
+  if(!flights.layer)return;
+  flights.layer.clearLayers();
+  list.forEach(function(ac){
+    if(ac.lat==null||ac.lon==null)return;
+    var rot=(ac.track!=null?ac.track:0)-45;
+    var m=L.marker([ac.lat,ac.lon],{icon:L.divIcon({className:"",html:'<div class="plane-marker" style="transform:rotate('+rot+'deg)">✈️</div>',iconSize:[30,30],iconAnchor:[15,15]}),title:ac.flight||ac.reg||"Volo"});
+    m.bindPopup(planePopup(ac));
+    flights.layer.addLayer(m);
+  });
+}
+function fetchFlights(){
+  if(!flights.on||!hasMap)return;
+  if(document.visibilityState!=="visible"){scheduleFlights();return}
+  var c=map.getCenter();
+  fetch("/api/flights?lat="+c.lat.toFixed(2)+"&lon="+c.lng.toFixed(2)+"&dist="+flightsRadiusNm())
+    .then(function(r){if(!r.ok)throw new Error("http "+r.status);return r.json()})
+    .then(function(data){
+      flights.delay=20000;flights.toastShown=false;flights.lastFetch=Date.now();
+      drawFlights(data.ac||[]);
+      scheduleFlights();
+    })
+    .catch(function(){
+      if(!flights.toastShown){flights.toastShown=true;toast("Voli live non disponibili al momento, riprovo tra poco")}
+      flights.delay=Math.min(flights.delay*2,300000); /* backoff fino a 5 minuti */
+      scheduleFlights();
+    });
+}
+function scheduleFlights(){
+  clearTimeout(flights.timer);
+  if(!flights.on)return;
+  flights.timer=setTimeout(fetchFlights,flights.delay);
+}
+function setFlights(on){
+  flights.on=on;
+  var b=$("flightsToggle");
+  b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on));
+  b.title=on?"Nascondi i voli live":"Mostra i voli live";
+  clearTimeout(flights.timer);
+  if(on){
+    flights.delay=20000;flights.toastShown=false;
+    toast("✈️ Cerco i voli live sopra questa zona…");
+    fetchFlights();
+  }else{
+    if(flights.layer)flights.layer.clearLayers();
+  }
+}
+$("flightsToggle").addEventListener("click",function(){setFlights(!flights.on)});
+if(hasMap){map.on("moveend",function(){if(flights.on&&Date.now()-flights.lastFetch>10000)fetchFlights()})}
+document.addEventListener("visibilitychange",function(){
+  if(document.visibilityState==="visible"&&flights.on)fetchFlights();
+  else clearTimeout(flights.timer);
+});
+
 $("q").addEventListener("input",function(){state.q=this.value.trim().toLowerCase();render()});
 $("chips").addEventListener("click",function(e){
   var b=e.target.closest(".chip");if(!b)return;
