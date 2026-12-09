@@ -59,6 +59,43 @@ async function fetchOpenSkyBbox(lamin, lamax, lomin, lomax) {
   };
 }
 
+// Riserva quando OpenSky non risponde: adsb.lol accetta solo un punto con
+// raggio max 250 miglia, quindi copre il riquadro con una griglia di punti
+// (max 6: 3 colonne x 2 righe) e unisce i risultati, togliendo i duplicati.
+async function fetchAdsbTiles(lamin, lamax, lomin, lomax) {
+  var latSpan = lamax - lamin, lonSpan = lomax - lomin;
+  var cols = lonSpan > 60 ? 3 : (lonSpan > 20 ? 2 : 1);
+  var rows = latSpan > 40 ? 2 : 1;
+  var jobs = [];
+  for (var r = 0; r < rows; r++) {
+    for (var c = 0; c < cols; c++) {
+      var la = lamin + latSpan * (r + 0.5) / rows;
+      var lo = lomin + lonSpan * (c + 0.5) / cols;
+      jobs.push(fetch(UPSTREAM + "/" + la.toFixed(2) + "/" + lo.toFixed(2) + "/250", {
+        headers: { Accept: "application/json", "User-Agent": "LiveCamsMondo/1.0 (+https://mapcam-sepia.vercel.app)" }
+      }).then(function (res) { return res.ok ? res.json() : null; }).catch(function () { return null; }));
+    }
+  }
+  var results = await Promise.all(jobs);
+  var seen = {}, out = [];
+  results.forEach(function (d) {
+    if (!d || !Array.isArray(d.ac)) return;
+    d.ac.forEach(function (a) {
+      if (typeof a.lat !== "number" || typeof a.lon !== "number") return;
+      var k = a.hex || ((a.flight || "") + a.lat + a.lon);
+      if (seen[k]) return;
+      seen[k] = 1;
+      out.push(pick(a));
+    });
+  });
+  return {
+    now: Math.floor(Date.now() / 1000),
+    count: out.length,
+    ac: out.slice(0, 800),
+    source: "adsb.lol"
+  };
+}
+
 async function fetchOpenSky(lat, lon, distNm) {
   // Raggio in miglia nautiche -> riquadro approssimato in gradi.
   var km = distNm * 1.852;
@@ -83,6 +120,7 @@ async function fetchOpenSky(lat, lon, distNm) {
 
 var UPSTREAM = "https://api.adsb.lol/v2/point";
 var CACHE_MS = 15 * 1000;
+var CACHE_BBOX_MS = 60 * 1000; // riquadri: piu' a lungo, la griglia costa piu' richieste
 var cache = {}; // chiave -> {at, body}
 
 function num(v, min, max, fallback) {
@@ -135,7 +173,7 @@ module.exports = async function (req, res) {
       }
       var bkey = "bbox:" + lamin.toFixed(1) + "," + lamax.toFixed(1) + "," + lomin.toFixed(1) + "," + lomax.toFixed(1);
       var bhit = cache[bkey];
-      if (bhit && Date.now() - bhit.at < CACHE_MS) {
+      if (bhit && Date.now() - bhit.at < CACHE_BBOX_MS) {
         res.setHeader("Cache-Control", "public, max-age=15");
         res.status(200).json(bhit.body);
         return;
@@ -146,24 +184,15 @@ module.exports = async function (req, res) {
         res.setHeader("Cache-Control", "public, max-age=15");
         res.status(200).json(bb);
       } catch (e) {
-        // Riserva: adsb.lol sul centro del riquadro, raggio max 250 miglia.
-        var clat = (lamin + lamax) / 2, clon = (lomin + lomax) / 2;
-        var r2 = await fetch(UPSTREAM + "/" + clat.toFixed(2) + "/" + clon.toFixed(2) + "/250", {
-          headers: { Accept: "application/json", "User-Agent": "LiveCamsMondo/1.0 (+https://mapcam-sepia.vercel.app)" }
-        });
-        if (r2.ok) {
-          var d2 = await r2.json();
-          var l2 = Array.isArray(d2.ac) ? d2.ac : [];
-          var body2 = {
-            now: d2.now || Math.floor(Date.now() / 1000),
-            count: l2.length,
-            ac: l2.filter(function (a) { return typeof a.lat === "number" && typeof a.lon === "number"; }).map(pick),
-            source: "adsb.lol"
-          };
+        // Riserva: griglia di punti adsb.lol su tutto il riquadro, non solo
+        // il centro (che sulla vista mondo cade sull'Africa centrale e
+        // spesso non ha aerei nel raggio di 250 miglia).
+        try {
+          var body2 = await fetchAdsbTiles(lamin, lamax, lomin, lomax);
           cache[bkey] = { at: Date.now(), body: body2 };
-          res.setHeader("Cache-Control", "public, max-age=15");
+          res.setHeader("Cache-Control", "public, max-age=60");
           res.status(200).json(body2);
-        } else {
+        } catch (e2) {
           res.status(502).json({ error: "Il servizio dei voli non risponde al momento." });
         }
       }
