@@ -10,6 +10,13 @@ App web per vedere le live cam di tutto il mondo su una mappa zoomabile, con vid
 - Cerca per città o luogo, filtri per categoria: Città, Monumenti, Spiagge, Montagna, Natura, Vulcani
 - Pulsante "la mia posizione", cam a sorpresa, elenco scorrevole sotto la mappa, preferiti
 - Pulsante **✈️ Voli live** nella barra in alto: mostra gli aerei in volo sopra la zona inquadrata, con quota e velocità; toccando un aereo vedi le cam più vicine alla sua posizione
+- Nel popup di un aereo, **🛩️ Vista 3D dal volo**: globo 3D (CesiumJS) con l'aereo in posizione reale, modalità Segui e Cabina, HUD live con quota, velocità, rotta e coordinate
+
+## Vista 3D dal volo
+
+Nel popup di un aereo c'è **🛩️ Vista 3D dal volo**: si apre un globo 3D a schermo intero con l'aereo (modello geometrico orientato lungo la rotta) nella sua **posizione reale**, aggiornata ogni 20 secondi da `/api/flights`. Due modalità di camera: **Segui** (camera dietro e sopra l'aereo) e **Cabina** (vista in prima persona dalla prua). L'HUD mostra numero di volo, registrazione/tipo, quota in ft e m, velocità in kt e km/h, rotta e coordinate live, con pulsante **📷 Cam vicine** (chiude la 3D e apre la cam più vicina) e Chiudi ✕. Se il volo sparisce dal tracciamento, la vista resta sull'ultima posizione con l'avviso "Volo non più tracciato".
+
+**Importante: è una ricostruzione 3D live, non un video dalla cabina** — non esistono webcam pubbliche a bordo degli aerei di linea. Il globo usa tile OpenStreetMap e terreno ellissoidale, senza chiavi né token Cesium Ion; se il CDN di Cesium non si carica, l'app mostra un messaggio d'errore e il pulsante Chiudi invece di una schermata nera.
 
 ## Voli live: come funziona
 

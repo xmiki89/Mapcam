@@ -130,6 +130,32 @@
   .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(64px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:1300;background:#0e1a2e;color:#fff;border:1px solid rgba(255,255,255,.15);padding:11px 16px;border-radius:12px;font-weight:700;font-size:13.5px;box-shadow:var(--shadow);display:none;max-width:88vw;text-align:center}
   .toast.show{display:block}
   .leaflet-popup-content-wrapper{border-radius:14px}
+  /* ===== Vista 3D dal volo (CesiumJS) ===== */
+  .flight3d{position:fixed;inset:0;z-index:1400;background:#000;display:none}
+  .flight3d.open{display:block}
+  #cesium3d{position:absolute;inset:0}
+  #cesium3d canvas{width:100%;height:100%;display:block}
+  .f3d-hud{position:absolute;top:0;left:0;right:0;z-index:5;padding:12px;color:#fff;background:linear-gradient(rgba(3,8,18,.85),rgba(3,8,18,0));pointer-events:none}
+  .f3d-hud>*{pointer-events:auto}
+  .f3d-title{display:flex;align-items:flex-start;gap:10px}
+  .f3d-title>div{flex:1;min-width:0}
+  .f3d-title b{display:block;font-size:16px;line-height:1.25}
+  .f3d-title span{display:block;color:#cfe3ff;font-size:12.5px;font-weight:700;margin-top:2px}
+  .f3d-close{width:42px;height:42px;border-radius:50%;border:0;background:rgba(5,10,20,.85);color:#fff;font-size:17px;flex:none}
+  .f3d-note{margin:9px 0 0;font-size:12px;line-height:1.45;color:#ffe9a8;font-weight:700;background:rgba(5,10,20,.6);border-radius:9px;padding:7px 10px}
+  .f3d-data{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+  .f3d-data span{background:rgba(5,10,20,.75);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:7px 10px;font-size:12px;font-weight:600;color:#cfe3ff}
+  .f3d-data b{color:#fff;font-family:'JetBrains Mono',monospace}
+  .f3d-actions{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}
+  .f3d-actions button{border:1px solid rgba(255,255,255,.2);background:rgba(5,10,20,.78);color:#fff;border-radius:999px;padding:9px 14px;font-weight:800;font-size:13px}
+  .f3d-actions button.on{background:#00d4a6;border-color:#00d4a6;color:#04241b}
+  .f3d-status{margin-top:9px;background:#7c2d12;color:#fff;border-radius:10px;padding:9px 11px;font-size:13px;font-weight:800}
+  .f3d-loading{position:absolute;inset:0;display:grid;place-items:center;color:#9fb4d0;font-weight:800;z-index:4;pointer-events:none}
+  .f3d-error{position:absolute;inset:0;display:grid;place-content:center;gap:14px;background:rgba(3,8,18,.9);color:#fff;text-align:center;padding:24px;z-index:6}
+  .f3d-error p{margin:0;font-size:15px;line-height:1.5;font-weight:700}
+  .f3d-error button{background:#ff3b4e;color:#fff;border:0;border-radius:12px;padding:13px 22px;font-weight:800;font-size:15px}
+  .f3d-loading[hidden],.f3d-error[hidden],.f3d-status[hidden]{display:none}
+  .plane-popup .view3d{color:#0ea5e9;font-weight:800;cursor:pointer;text-decoration:underline}
 </style>
 </head>
 <body>
@@ -215,6 +241,34 @@
   <div class="vtop"><span class="livebadge"><i></i>LIVE</span><b id="vName"></b><button id="vClose">Chiudi ✕</button></div>
   <div class="vimg"><iframe id="vFrame" title="Video live della webcam a schermo intero" sandbox="allow-scripts" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer"></iframe></div>
   <div class="vfoot" id="vFoot">Connessione al video live…</div>
+</div>
+
+
+<!-- Vista 3D dal volo (ricostruzione live, non video dalla cabina) -->
+<div class="flight3d" id="flight3d" role="dialog" aria-modal="true" aria-label="Vista 3D dal volo">
+  <div id="cesium3d"></div>
+  <div class="f3d-hud">
+    <div class="f3d-title">
+      <span class="livebadge"><i></i>LIVE</span>
+      <div><b id="f3dTitle">Volo</b><span id="f3dSub"></span></div>
+      <button class="f3d-close" id="f3dClose" aria-label="Chiudi la vista 3D">✕</button>
+    </div>
+    <p class="f3d-note">Ricostruzione 3D live, non video dalla cabina: la posizione dell'aereo è reale e si aggiorna ogni 20 secondi.</p>
+    <div class="f3d-data">
+      <span>Quota <b id="f3dAlt">—</b></span>
+      <span>Velocità <b id="f3dSpeed">—</b></span>
+      <span>Rotta <b id="f3dTrack">—</b></span>
+      <span>Posizione <b id="f3dCoords">—</b></span>
+    </div>
+    <div class="f3d-actions">
+      <button id="f3dFollow" class="on">👁️ Segui</button>
+      <button id="f3dCockpit">🛩️ Cabina</button>
+      <button id="f3dCams">📷 Cam vicine</button>
+    </div>
+    <div class="f3d-status" id="f3dStatus" hidden></div>
+  </div>
+  <div class="f3d-loading" id="f3dLoading" hidden>Carico il globo 3D…</div>
+  <div class="f3d-error" id="f3dError" hidden><p></p><button id="f3dErrClose">Chiudi ✕</button></div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -738,6 +792,7 @@ function planePopup(ac){
     "<br>Quota: "+alt+"<br>Velocità: "+spd+
     (ac.track!=null?"<br>Rotta: "+Math.round(ac.track)+"°":"")+
     '<br><span class="near">📷 Cam vicine a questo volo</span>';
+    '<br><span class="view3d">🛩️ Vista 3D dal volo</span>';
   el.querySelector(".near").addEventListener("click",function(){
     var near=nearestCams(ac.lat,ac.lon,3);
     if(!near.length)return;
@@ -745,6 +800,10 @@ function planePopup(ac){
     var names=near.map(function(c){return c.city}).join(", ");
     toast("Cam più vicine al volo: "+names);
     openSheet(near[0],true);
+  });
+  el.querySelector(".view3d").addEventListener("click",function(){
+    map.closePopup();
+    openFlight3D(ac);
   });
   return el;
 }
@@ -802,6 +861,174 @@ document.addEventListener("visibilitychange",function(){
   else clearTimeout(flights.timer);
 });
 
+
+/* ---------- Vista 3D dal volo (CesiumJS, ricostruzione live) ---------- */
+/* Niente video reale dalla cabina: il globo 3D mostra la posizione REALE
+   dell'aereo (da /api/flights, aggiornata ogni 20 s) con un modello
+   geometrico orientato lungo la rotta. Senza token Cesium Ion: tile
+   OpenStreetMap + terreno ellissoidale. */
+var f3d={ac:null,viewer:null,entity:null,wings:null,trail:null,trailPts:[],mode:"follow",timer:null,missing:false};
+var f3dCesiumWaiters=[];
+function f3dEl(id){return document.getElementById(id)}
+function f3dLoadCesium(cb){
+  if(window.Cesium){cb(true);return}
+  f3dCesiumWaiters.push(cb);
+  if(f3dCesiumWaiters.length>1)return;
+  var link=document.createElement("link");link.rel="stylesheet";
+  link.href="https://unpkg.com/cesium@1.121.0/Build/Cesium/Widgets/widgets.css";
+  document.head.appendChild(link);
+  var scr=document.createElement("script");
+  scr.src="https://unpkg.com/cesium@1.121.0/Build/Cesium/Cesium.js";
+  var done=false;
+  function finish(v){if(done)return;done=true;var ws=f3dCesiumWaiters;f3dCesiumWaiters=[];ws.forEach(function(f){f(v)})}
+  scr.onload=function(){finish(!!window.Cesium)};
+  scr.onerror=function(){finish(false)};
+  document.head.appendChild(scr);
+  setTimeout(function(){finish(!!window.Cesium)},20000);
+}
+function f3dShowError(msg){
+  var e=f3dEl("f3dError");e.hidden=false;
+  e.querySelector("p").textContent=msg;
+  f3dEl("f3dLoading").hidden=true;
+}
+function f3dPos(ac){
+  var C=window.Cesium;
+  return C.Cartesian3.fromDegrees(ac.lon,ac.lat,(ac.alt_ft!=null?ac.alt_ft*0.3048:10000));
+}
+function f3dOrientation(pos,headingDeg){
+  /* Cono/cilindro di Cesium: asse lungo +Z locale. Costruisco la rotazione
+     che porta +Z lungo la rotta (in ENU: est=sin h, nord=cos h) e la porto
+     nel sistema fisso terrestre con la base ENU del punto. */
+  var C=window.Cesium;
+  var h=C.Math.toRadians(headingDeg||0);
+  var sh=Math.sin(h),ch=Math.cos(h);
+  var local=new C.Matrix3(-ch,0,sh, sh,0,ch, 0,1,0);
+  var enu=C.Transforms.eastNorthUpToFixedFrame(pos);
+  var enuRot=new C.Matrix3();C.Matrix4.getRotation(enu,enuRot);
+  var rot=C.Matrix3.multiply(enuRot,local,new C.Matrix3());
+  return C.Quaternion.fromRotationMatrix(rot);
+}
+function f3dCreateViewer(){
+  var C=window.Cesium;
+  return new C.Viewer("cesium3d",{
+    imageryProvider:new C.UrlTemplateImageryProvider({url:"https://tile.openstreetmap.org/{z}/{x}/{y}.png",credit:"© OpenStreetMap contributors"}),
+    terrainProvider:new C.EllipsoidTerrainProvider(),
+    baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,
+    navigationHelpButton:false,animation:false,timeline:false,fullscreenButton:false,
+    infoBox:false,selectionIndicator:false,shouldAnimate:true
+  });
+}
+function f3dEnsureEntities(){
+  var C=window.Cesium,v=f3d.viewer;if(!v)return;
+  if(!f3d.entity){
+    /* Aereo geometrico: cono (muso) + ali (scatola sottile). Nessun
+       modello esterno, quindi funziona anche offline da Cesium Ion. */
+    f3d.entity=v.entities.add({name:"aereo",cylinder:{length:220,topRadius:0,bottomRadius:26,material:C.Color.fromCssColorString("#ffc93c"),outline:true,outlineColor:C.Color.WHITE}});
+    f3d.wings=v.entities.add({name:"ali",box:{dimensions:new C.Cartesian3(150,8,55),material:C.Color.fromCssColorString("#e8eef5"),outline:true,outlineColor:C.Color.WHITE}});
+    f3d.trail=v.entities.add({name:"rotta",polyline:{positions:[],width:3,material:C.Color.fromCssColorString("#38bdf8")}});
+  }
+}
+function f3dApplyPosition(){
+  var C=window.Cesium,v=f3d.viewer,ac=f3d.ac;
+  if(!v||!ac||ac.lat==null||ac.lon==null)return;
+  f3dEnsureEntities();
+  var pos=f3dPos(ac);
+  var ori=f3dOrientation(pos,ac.track||0);
+  f3d.entity.position=pos;f3d.entity.orientation=ori;
+  var h=C.Math.toRadians(ac.track||0),sh=Math.sin(h),ch=Math.cos(h);
+  var enu=C.Transforms.eastNorthUpToFixedFrame(pos);
+  var enuRot=new C.Matrix3();C.Matrix4.getRotation(enu,enuRot);
+  var back=C.Matrix3.multiplyByVector(enuRot,new C.Cartesian3(-sh*30,-ch*30,0),new C.Cartesian3());
+  f3d.wings.position=C.Cartesian3.add(pos,back,new C.Cartesian3());
+  f3d.wings.orientation=ori;
+  var last=f3d.trailPts[f3d.trailPts.length-1];
+  if(!last||C.Cartesian3.distance(last,pos)>300){
+    f3d.trailPts.push(C.Cartesian3.clone(pos));
+    if(f3d.trailPts.length>15)f3d.trailPts.shift();
+    f3d.trail.polyline.positions=f3d.trailPts.slice();
+  }
+}
+function f3dUpdateCamera(){
+  var C=window.Cesium,v=f3d.viewer,ac=f3d.ac;
+  if(!v||!ac||ac.lat==null||ac.lon==null)return;
+  var pos=f3dPos(ac);
+  var h=C.Math.toRadians(ac.track||0),sh=Math.sin(h),ch=Math.cos(h);
+  var enu=C.Transforms.eastNorthUpToFixedFrame(pos);
+  var enuRot=new C.Matrix3();C.Matrix4.getRotation(enu,enuRot);
+  function off(e,n,u){return C.Cartesian3.add(pos,C.Matrix3.multiplyByVector(enuRot,new C.Cartesian3(e,n,u),new C.Cartesian3()),new C.Cartesian3())}
+  if(f3d.mode==="cockpit"){
+    v.camera.setView({destination:off(sh*90,ch*90,8),orientation:{heading:h,pitch:C.Math.toRadians(-2),roll:0}});
+  }else{
+    v.camera.setView({destination:off(-sh*1100,-ch*1100,420),orientation:{heading:h,pitch:C.Math.toRadians(-16),roll:0}});
+  }
+}
+function f3dUpdateHud(){
+  var ac=f3d.ac;if(!ac)return;
+  f3dEl("f3dTitle").textContent="🛩️ "+(ac.flight||ac.reg||ac.hex||"Volo");
+  f3dEl("f3dSub").textContent=[ac.reg,ac.type].filter(Boolean).join(" · ")||"Volo in diretta";
+  f3dEl("f3dAlt").textContent=ac.alt_ft!=null?ac.alt_ft.toLocaleString("it-IT")+" ft ("+Math.round(ac.alt_ft*0.3048).toLocaleString("it-IT")+" m)":"—";
+  f3dEl("f3dSpeed").textContent=ac.gs_kts!=null?ac.gs_kts+" kt ("+Math.round(ac.gs_kts*1.852)+" km/h)":"—";
+  f3dEl("f3dTrack").textContent=ac.track!=null?Math.round(ac.track)+"°":"—";
+  f3dEl("f3dCoords").textContent=(ac.lat!=null&&ac.lon!=null)?ac.lat.toFixed(3)+", "+ac.lon.toFixed(3):"—";
+  var st=f3dEl("f3dStatus");
+  if(f3d.missing){st.hidden=false;st.textContent="⚠️ Volo non più tracciato — ultima posizione conosciuta";st.classList.add("warn")}
+  else{st.hidden=true;st.textContent="";st.classList.remove("warn")}
+}
+function f3dTick(){
+  var ac=f3d.ac;if(!ac||!f3d.viewer)return;
+  fetch("/api/flights?lat="+ac.lat.toFixed(2)+"&lon="+ac.lon.toFixed(2)+"&dist=100")
+    .then(function(r){if(!r.ok)throw new Error("http "+r.status);return r.json()})
+    .then(function(data){
+      var list=data.ac||[],found=null,i;
+      if(ac.hex){for(i=0;i<list.length;i++){if(list[i].hex===ac.hex){found=list[i];break}}}
+      if(!found&&ac.flight){for(i=0;i<list.length;i++){if(list[i].flight&&list[i].flight.trim()===ac.flight.trim()){found=list[i];break}}}
+      if(found){f3d.ac=found;f3d.missing=false;f3dApplyPosition();f3dUpdateHud();f3dUpdateCamera()}
+      else{f3d.missing=true;f3dUpdateHud()}
+    })
+    .catch(function(){/* posizione persa per un giro: riprovo tra 20 s */});
+}
+function f3dSetModeButtons(){
+  f3dEl("f3dFollow").classList.toggle("on",f3d.mode==="follow");
+  f3dEl("f3dCockpit").classList.toggle("on",f3d.mode==="cockpit");
+}
+function f3dSetMode(m){f3d.mode=m;f3dSetModeButtons();f3dUpdateCamera()}
+function openFlight3D(ac){
+  f3d.ac={hex:ac.hex,flight:ac.flight,lat:ac.lat,lon:ac.lon,alt_ft:ac.alt_ft,gs_kts:ac.gs_kts,track:ac.track,reg:ac.reg,type:ac.type};
+  f3d.mode="follow";f3d.missing=false;f3d.trailPts=[];
+  var ov=f3dEl("flight3d");ov.classList.add("open");
+  f3dEl("f3dError").hidden=true;f3dEl("f3dLoading").hidden=false;
+  f3dSetModeButtons();f3dUpdateHud();
+  f3dLoadCesium(function(ok){
+    if(!ov.classList.contains("open"))return;
+    if(!ok){f3dShowError("Non riesco a caricare il globo 3D (CesiumJS): controlla la connessione e riprova.");return}
+    try{
+      if(!f3d.viewer)f3d.viewer=f3dCreateViewer();
+      f3dEl("f3dLoading").hidden=true;
+      f3d.viewer.resize();
+      f3dApplyPosition();
+      f3dUpdateCamera();
+      setTimeout(function(){if(f3d.viewer){f3d.viewer.resize();f3dUpdateCamera()}},150);
+    }catch(e){f3dShowError("Il globo 3D non si è avviato su questo dispositivo: "+(e&&e.message?e.message:"errore sconosciuto"))}
+  });
+  clearInterval(f3d.timer);
+  f3d.timer=setInterval(f3dTick,20000);
+}
+function closeFlight3D(){
+  clearInterval(f3d.timer);f3d.timer=null;
+  f3dEl("flight3d").classList.remove("open");
+  if(f3d.viewer){try{f3d.viewer.destroy()}catch(e){} f3d.viewer=null;f3d.entity=null;f3d.wings=null;f3d.trail=null}
+}
+f3dEl("f3dClose").addEventListener("click",closeFlight3D);
+f3dEl("f3dErrClose").addEventListener("click",closeFlight3D);
+f3dEl("f3dFollow").addEventListener("click",function(){f3dSetMode("follow")});
+f3dEl("f3dCockpit").addEventListener("click",function(){f3dSetMode("cockpit")});
+f3dEl("f3dCams").addEventListener("click",function(){
+  if(!f3d.ac)return;
+  var near=nearestCams(f3d.ac.lat,f3d.ac.lon,1);
+  if(!near.length){toast("Nessuna cam vicina a questo volo");return}
+  var cam=near[0];closeFlight3D();openSheet(cam,true);
+});
+
 $("q").addEventListener("input",function(){state.q=this.value.trim().toLowerCase();render()});
 $("chips").addEventListener("click",function(e){
   var b=e.target.closest(".chip");if(!b)return;
@@ -815,7 +1042,7 @@ $("panelHead").addEventListener("click",function(){
   this.setAttribute("aria-expanded",String(!min));
   setTimeout(function(){map.invalidateSize()},320);
 });
-document.addEventListener("keydown",function(e){if(e.key==="Escape"){closeSheet();$("viewer").classList.remove("open");stopPlayer($("vFrame"))}});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"){closeSheet();$("viewer").classList.remove("open");stopPlayer($("vFrame"));closeFlight3D()}});
 
 render();
 setTimeout(function(){map.invalidateSize()},400);
